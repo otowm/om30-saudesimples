@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tawk.to → GLPI Sender
 // @namespace    http://tampermonkey.net/
-// @version      2.4
+// @version      2.5
 // @uploadURL    https://github.com/otowm/om30-saudesimples/raw/refs/heads/main/Interno/Tawk%20%E2%86%92%20GLPI.user.js
 // @downloadURL  https://github.com/otowm/om30-saudesimples/raw/refs/heads/main/Interno/Tawk%20%E2%86%92%20GLPI.user.js
 // @description  Envia chat do Tawk.to para o GLPI (com revisão antes de criar o chamado)
@@ -61,6 +61,7 @@
         'CRFG':                                  2105,
         'CROOF':                                 2107,
         'CRVC':                                  2106,
+        'ALMOXARIFADO CENTRAL DA SAUDE':         2098,
         'DOCINHOS':                              2130,
         'SESAU':                                 641,
         'SIAD':                                  2122,
@@ -69,6 +70,11 @@
         'VIGILÂNCIA SANITARIA E EPIDEMIOLÓGICA': 2121,
         'WILLIAN ROCHA':                         2131,
         'ZOONOSES':                              2132,
+
+        // Farmácias
+        'FARMÁCIA DO CIDADÃO - JAYRO GRACIOLA':       2109,
+        'FARMÁCIA DO CIDADÃO - VICENTE DE CARVALHO':  2110,
+        'FARMÁCIA DO CIDADÃO - VILA JULIA':           2111,
 
         // Saúde Mental
         'CAPS AD II':                    2100,
@@ -87,6 +93,7 @@
         'USAFA JARDIM PROGRESSO':          656,
         'USAFA PEREQUÊ':                   658,
         'USAFA SANTA CRUZ DOS NAVEGANTES': 660,
+        'USAFA SANTA ROSA':                662,
         'USAFA SITIO CONCEIÇÃOZINHA':      664,
         'USAFA VILA AUREA':                666,
         'USAFA VILA EDNA':                 668,
@@ -106,6 +113,11 @@
         'OM30':                          2005,
     };
 
+    // Grafias do Tawk que diferem da chave do mapa
+    const LOCATION_ALIASES = {
+        'WILLIAM ROCHA': 'WILLIAN ROCHA',
+    };
+
     // ── Categorias de reserva ───────────────────────────────────────────
     // A revisão carrega a lista completa do GLPI (conforme o Tipo).
     // Esta lista só é usada se esse carregamento falhar.
@@ -114,6 +126,7 @@
         { id: 109, label: 'Painel de Senha > Erro' },
         { id: 52,  label: 'Totem > Touch' },
         { id: 51,  label: 'Totem > Som' },
+        { id: 78,  label: 'Saúde Simples > Atenção Primária' },
         { id: 110, label: 'Saúde Simples > Instabilidade no Sistema' },
         { id: 136, label: 'Saúde Simples > Cadastro > Profissionais' },
         { id: 137, label: 'Saúde Simples > Cadastro > Configuração de Agenda' },
@@ -127,8 +140,9 @@
     // ── "Suporte à:" (pré-chat do Tawk) → tipo e categoria iniciais ─────
     // type: 1 = Incidente, 2 = Requisição
     const SUPORTE_MAP = {
-        'Painel de Senha': { type: 1, itilcategories_id: 109 },
-        'Saúde Simples':   { type: 2, itilcategories_id: 0   },
+        'Painel de Senha':  { type: 1, itilcategories_id: 51 }, // Totem > Som
+        'Painel de Senhas': { type: 1, itilcategories_id: 51 },
+        'Saúde Simples':    { type: 2, itilcategories_id: 78 }, // Saúde Simples > Atenção Primária
     };
     const SUPORTE_DEFAULT = { type: 1, itilcategories_id: 0 };
 
@@ -138,7 +152,7 @@
 
     const DATA_KEY = 'tawk_glpi_chatdata';
     const STEP_KEY = 'tawk_glpi_step';
-    const LAST_CAT_KEY = 'tawk_glpi_lastcat:'; // + "suporte à" normalizado → { type, cat }
+    const LAST_CAT_KEY = 'tawk_glpi_lastcat2:'; // + "suporte à" normalizado → { type, cat } (v2.5 trocou o padrão)
     const BATCH_KEY = 'tawk_glpi_batch';        // chats guardados com "+ Juntar"
     const BATCH_MAX_AGE = 12 * 60 * 60 * 1000;  // descarta fila esquecida (12h)
     const LOG = (...a) => console.log('[GLPI]', ...a);
@@ -234,6 +248,9 @@
     function resolveLocation(unidade) {
         if (!unidade) return null;
         const entries = Object.entries(LOCATION_MAP);
+        for (const [alias, key] of Object.entries(LOCATION_ALIASES)) {
+            if (compactKey(alias) === compactKey(unidade)) unidade = key;
+        }
 
         // 1) exato (tolerante a acento/caixa/espaço)
         const norm = normalizeKey(unidade);
@@ -259,6 +276,17 @@
         if (comp.length >= 4) {
             const partial = entries.filter(([key]) => compactKey(key).includes(comp));
             if (partial.length === 1) return { key: partial[0][0], id: partial[0][1] };
+        }
+
+        // 5) todas as palavras do texto aparecem na chave, só se único
+        //    ("Farmácia Vila Julia" → "FARMÁCIA DO CIDADÃO - VILA JULIA")
+        const words = normalizeKey(unidade).split(/[^a-z0-9]+/).filter(w => w.length >= 3);
+        if (words.length) {
+            const byWords = entries.filter(([key]) => {
+                const kw = normalizeKey(key).split(/[^a-z0-9]+/);
+                return words.every(w => kw.includes(w));
+            });
+            if (byWords.length === 1) return { key: byWords[0][0], id: byWords[0][1] };
         }
 
         console.warn('[GLPI] Localização não encontrada no mapa:', unidade);
@@ -387,14 +415,18 @@
        sidebar sejam da mesma conversa (vários chats ficam no DOM ao mesmo tempo).
     ════════════════════════════════════════════════════════════════════ */
 
+    // Card de detalhes do contato: .details-panel desde o redesenho do Tawk
+    // (nov/2026); .tawk-contact-details-card na versão anterior.
+    const DETAILS_SEL = '.details-panel, .tawk-contact-details-card';
+
     function isChatPanel(el) {
-        return el.querySelectorAll('.tawk-contact-details-card').length === 1 &&
+        return el.querySelectorAll(DETAILS_SEL).length === 1 &&
                el.querySelectorAll('.tawk-smooth-scroll').length === 1;
     }
 
     function panelFromInside(el) {
         while (el && el !== document.body) {
-            if (el.querySelector('.tawk-smooth-scroll') && el.querySelector('.tawk-contact-details-card')) {
+            if (el.querySelector('.tawk-smooth-scroll') && el.querySelector(DETAILS_SEL)) {
                 return isChatPanel(el) ? el : null;
             }
             el = el.parentElement;
@@ -618,9 +650,17 @@
     //   <form><p for="customAttributes.xxx"><span>LABEL</span></p>
     //         ... <div class="tawk-text-truncate"><span>VALOR</span></div></form>
     function readSidebarAttributes(panel) {
-        const card = panel.querySelector('.tawk-contact-details-card');
+        const card = panel.querySelector(DETAILS_SEL);
         const attrs = {};
         if (!card) return attrs;
+        // Layout novo: <form class="record-attribute-row" data-attribute="customAttributes.xxx">
+        //   .record-attribute-row__label → LABEL, [data-testid=attribute-value] → VALOR ("—" = vazio)
+        card.querySelectorAll('form.record-attribute-row[data-attribute^="customAttributes."]').forEach(form => {
+            const label = cleanText(form.querySelector('.record-attribute-row__label'));
+            const value = cleanText(form.querySelector('[data-testid="attribute-value"]'));
+            if (label && value && value !== '—') attrs[label] = value;
+        });
+        if (Object.keys(attrs).length) return attrs;
         card.querySelectorAll('form').forEach(form => {
             const labelEl = form.querySelector('p[for^="customAttributes."] span, p[for^="customAttributes."]');
             const valueEl = form.querySelector('.tawk-text-truncate');
