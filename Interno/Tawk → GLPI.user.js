@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tawk.to → GLPI Sender
 // @namespace    http://tampermonkey.net/
-// @version      2.5
+// @version      2.6
 // @uploadURL    https://github.com/otowm/om30-saudesimples/raw/refs/heads/main/Interno/Tawk%20%E2%86%92%20GLPI.user.js
 // @downloadURL  https://github.com/otowm/om30-saudesimples/raw/refs/heads/main/Interno/Tawk%20%E2%86%92%20GLPI.user.js
 // @description  Envia chat do Tawk.to para o GLPI (com revisão antes de criar o chamado)
@@ -718,10 +718,9 @@
         const unidadeTitulo = loc ? titleCase(loc.key) : (data.unidade || data.unidadeLivre);
         const defaultTitle = [data.suporteA || 'Suporte via Chat', unidadeTitulo].filter(Boolean).join(' - ');
 
-        const locOptions = Object.entries(LOCATION_MAP)
-            .sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
-            .map(([k, id]) => `<option value="${id}" ${loc && loc.id === id ? 'selected' : ''}>${escapeHtml(k)} (${id})</option>`)
-            .join('');
+        const locations = Object.entries(LOCATION_MAP)
+            .map(([label, id]) => ({ id, label }))
+            .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
         const statusOptions = [[1, 'Novo'], [2, 'Em atendimento'], [4, 'Pendente'], [5, 'Solucionado'], [6, 'Fechado']]
             .map(([v, l]) => `<option value="${v}" ${v === STATUS_DEFAULT ? 'selected' : ''}>${l}</option>`).join('');
 
@@ -768,9 +767,8 @@
                   </div>
                   <div class="col-md-6">
                     <label class="form-label">Localização <span class="required">*</span></label>
-                    <select id="gt-loc" class="form-select">
-                      <option value="0" ${loc ? '' : 'selected'}>----- escolha -----</option>${locOptions}
-                    </select>
+                    <input id="gt-loc-filter" class="form-control form-control-sm mb-1" placeholder="Filtrar (ex: farmácia)">
+                    <select id="gt-loc" class="form-select"></select>
                     <small class="form-hint">${unidadeInfo}</small>
                   </div>
                 </div>
@@ -825,6 +823,27 @@
             }
             renderCats();
         }
+
+        // ── Localização: filtro ──────────────────────────────────────────
+        let wantedLoc = loc ? String(loc.id) : '0';
+
+        function renderLocs() {
+            const q = normalizeKey($('gt-loc-filter').value);
+            const words = q.split(/[^a-z0-9]+/).filter(Boolean);
+            const sel = $('gt-loc');
+            // Cada palavra digitada precisa aparecer no nome ("farm vila" → Farmácia… Vila Julia)
+            const list = locations.filter(l => !q || String(l.id) === q ||
+                words.every(w => normalizeKey(l.label).includes(w)));
+            sel.innerHTML = '<option value="0">----- escolha -----</option>' + list.map(l =>
+                `<option value="${l.id}">${escapeHtml(l.label)} (${l.id})</option>`).join('');
+            if (list.some(l => String(l.id) === wantedLoc)) sel.value = wantedLoc;
+            else if (q && list.length) sel.value = String(list[0].id); // 1º resultado do filtro
+            else sel.value = '0';
+        }
+
+        $('gt-loc-filter').addEventListener('input', renderLocs);
+        $('gt-loc').addEventListener('change', () => { wantedLoc = $('gt-loc').value; });
+        renderLocs();
 
         $('gt-cat-filter').addEventListener('input', renderCats);
         $('gt-cat').addEventListener('change', () => { wantedCat = $('gt-cat').value; });
