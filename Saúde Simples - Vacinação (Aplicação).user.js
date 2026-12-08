@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         💉 Saúde Simples — Vacinação (Aplicação)
 // @namespace    om30-guaruja
-// @version      0.3.1
+// @version      0.3.2
 // @description  Facilita o preenchimento da aplicação e verifica pendências antes de salvar.
 // @downloadURL  https://raw.githubusercontent.com/otowm/om30-saudesimples/main/Sa%C3%BAde%20Simples%20-%20Vacina%C3%A7%C3%A3o%20(Aplica%C3%A7%C3%A3o).user.js
 // @updateURL    https://raw.githubusercontent.com/otowm/om30-saudesimples/main/Sa%C3%BAde%20Simples%20-%20Vacina%C3%A7%C3%A3o%20(Aplica%C3%A7%C3%A3o).user.js
@@ -25,7 +25,7 @@
     const VIAS_DE_VACINA = true; // Mostrar primeiro as vias usadas em vacinação.
     const LOTE_FABRICANTE = true; // Lembrar o fabricante por imunobiológico e lote.
     const FABRICANTE_DO_ESTOQUE = true; // Sem memória do lote, usar o fabricante do cadastro da vacina no estoque.
-    const CPF_OBRIGATORIO = true; // Bloquear quando confirmado que o munícipe está sem CPF.
+    const CPF_OBRIGATORIO = false; // Bloquear quando confirmado que o munícipe está sem CPF.
     const DOSE_DUPLICADA_NA_FICHA = true; // Avisar sobre vacina e dose repetidas nesta ficha.
     const HISTORICO_PAINEL = true; // Painel com as vacinas da carteirinha e as doses que o sistema oferece; clique lança a dose na ficha.
     const DOSE_DUPLICADA_HISTORICO = true; // Avisar sobre dose já aplicada na carteirinha.
