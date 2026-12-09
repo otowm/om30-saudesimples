@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         💉 Saúde Simples — Vacinação (Aplicação)
 // @namespace    om30-guaruja
-// @version      0.3.2
+// @version      0.4.0
 // @description  Facilita o preenchimento da aplicação e verifica pendências antes de salvar.
 // @downloadURL  https://raw.githubusercontent.com/otowm/om30-saudesimples/main/Sa%C3%BAde%20Simples%20-%20Vacina%C3%A7%C3%A3o%20(Aplica%C3%A7%C3%A3o).user.js
 // @updateURL    https://raw.githubusercontent.com/otowm/om30-saudesimples/main/Sa%C3%BAde%20Simples%20-%20Vacina%C3%A7%C3%A3o%20(Aplica%C3%A7%C3%A3o).user.js
@@ -29,6 +29,48 @@
     const DOSE_DUPLICADA_NA_FICHA = true; // Avisar sobre vacina e dose repetidas nesta ficha.
     const HISTORICO_PAINEL = true; // Painel com as vacinas da carteirinha e as doses que o sistema oferece; clique lança a dose na ficha.
     const DOSE_DUPLICADA_HISTORICO = true; // Avisar sobre dose já aplicada na carteirinha.
+    const HORA_BRASILIA = true; // Data e hora de Brasília (pelo servidor) no modal "Nova Ficha", sem depender do relógio do computador.
+    const CPF_NO_CABECALHO = true; // Célula "CPF" no cabeçalho do munícipe, mesmo sem CPF_OBRIGATORIO.
+    const IDADE_NO_CABECALHO = true; // Célula "Idade" ao lado da data de nascimento.
+
+    // --- puro:inicio (sem DOM; testes/unidade.cjs extrai este bloco)
+    const FUSO_BRASILIA = 'America/Sao_Paulo';
+    function partesBrasilia(data) {
+        const partes = {};
+        new Intl.DateTimeFormat('pt-BR', {
+            timeZone: FUSO_BRASILIA, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        }).formatToParts(data).forEach(p => { partes[p.type] = p.value; });
+        return { dia: partes.day, mes: partes.month, ano: partes.year, hora: partes.hour, min: partes.minute };
+    }
+    function lerData(texto) {
+        const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(texto || '').trim());
+        if (!m) return null;
+        const data = { d: Number(m[1]), m: Number(m[2]), a: Number(m[3]) };
+        const t = new Date(Date.UTC(data.a, data.m - 1, data.d));
+        return t.getUTCFullYear() === data.a && t.getUTCMonth() === data.m - 1 && t.getUTCDate() === data.d ? data : null;
+    }
+    // Idade pelo calendário: o mês fecha no mesmo dia do nascimento (dia 31 → último dia do mês curto).
+    function calcularIdade(nasc, ref) {
+        let meses = (ref.a - nasc.a) * 12 + ref.m - nasc.m;
+        if (ref.d < nasc.d) meses--;
+        if (meses < 0) return null;
+        const indice = nasc.a * 12 + nasc.m - 1 + meses;
+        const ancoraA = Math.floor(indice / 12);
+        const ancoraM = indice % 12;
+        const diasNoMes = new Date(Date.UTC(ancoraA, ancoraM + 1, 0)).getUTCDate();
+        const ancora = Date.UTC(ancoraA, ancoraM, Math.min(nasc.d, diasNoMes));
+        const dias = Math.round((Date.UTC(ref.a, ref.m - 1, ref.d) - ancora) / 86400000);
+        if (dias < 0) return null;
+        return { anos: Math.floor(meses / 12), meses: meses % 12, mesesTotal: meses, dias };
+    }
+    function textoIdade(idade) {
+        const un = (n, singular, plural) => n + ' ' + (n === 1 ? singular : plural);
+        if (idade.mesesTotal < 1) return un(idade.dias, 'dia', 'dias');
+        if (idade.anos < 2) return un(idade.mesesTotal, 'mês', 'meses') + (idade.dias ? ' e ' + un(idade.dias, 'dia', 'dias') : '');
+        if (idade.anos < 12) return un(idade.anos, 'ano', 'anos') + (idade.meses ? ' e ' + un(idade.meses, 'mês', 'meses') : '');
+        return un(idade.anos, 'ano', 'anos');
+    }
+    // --- puro:fim
 
     const $ = window.jQuery;
     if (!$) return;
@@ -58,7 +100,13 @@
             .vac-aviso {clear:both; padding:12px; margin:10px 0; border:1px solid currentColor; border-radius:4px; font-size:14px; line-height:1.5}
             .vac-erro {color:#b42318; background:#fef3f2}
             .vac-alerta {color:#b54708; background:#fffaeb}
-            .vac-cpf-ok {display:block; clear:both; color:#067647; margin:8px 0}
+            .vac-cel-cpf .vac-cpf-valor {user-select:all}
+            .vac-cel-valor > span {color:inherit; margin-right:8px}
+            .vac-cel-valor.vac-cpf-consultando {color:#667085}
+            .vac-cel-valor.vac-cpf-falta {color:#b42318}
+            .vac-cel-valor.vac-cpf-erro {color:#b54708}
+            .vac-cel-valor .vac-link {margin-right:8px}
+            .vac-cel-valor button.vac-link {background:none; border:0; padding:0; box-shadow:none; font:inherit; color:inherit}
             .vac-nota {font-size:12px; color:#667085; display:block; margin:4px 0}
             .vac-maternal {outline:2px solid #b54708; outline-offset:3px}
             .vac-destaque {outline:3px solid #b42318 !important; outline-offset:3px}
@@ -350,7 +398,97 @@
             agendado = true;
             setTimeout(() => { agendado = false; processar(); }, 0);
         }
+        // Hora do servidor: o relógio dos computadores da unidade adianta uns 2 minutos e o fechamento da ficha usa a hora do servidor.
+        const relogio = { offset: null, ts: 0, pendente: null };
+        function agoraServidor() {
+            return new Date(Date.now() + (relogio.offset || 0));
+        }
+        function horaServidor() {
+            if (relogio.offset !== null && Date.now() - relogio.ts < 300000) return Promise.resolve(relogio.offset);
+            if (relogio.pendente) return relogio.pendente;
+            const consulta = (async () => {
+                for (const metodo of ['HEAD', 'GET']) {
+                    try {
+                        const t0 = Date.now();
+                        const resposta = await fetch('/current_usuario', { method: metodo, cache: 'no-store', credentials: 'same-origin' });
+                        const t1 = Date.now();
+                        // Não usar Date.parse: o site carrega uma biblioteca que o troca por outro, que devolve Date.
+                        const servidor = new Date(resposta.headers.get('Date') || '').getTime();
+                        if (Number.isFinite(servidor)) {
+                            // O Date vem em segundos inteiros: somar meio segundo e descontar metade da viagem.
+                            relogio.offset = servidor + 500 - (t0 + t1) / 2;
+                            relogio.ts = Date.now();
+                            return relogio.offset;
+                        }
+                    } catch (_) { /* Tentar o próximo método. */ }
+                }
+                if (relogio.offset !== null) return relogio.offset; // A diferença já medida continua valendo.
+                throw new Error('Sem a hora do servidor');
+            })();
+            relogio.pendente = consulta;
+            const limpar = () => { if (relogio.pendente === consulta) relogio.pendente = null; };
+            consulta.then(limpar, limpar);
+            return consulta;
+        }
+        const estadosHora = new WeakMap();
+        function prepararHoraModal(campoHora) {
+            const form = campoHora.closest('form');
+            const campoData = form && form.querySelector('#esus_agendamento_form_data');
+            if (!campoData || !marcar(campoHora, 'hora')) return;
+            const estado = { editado: false, escrevendo: false, escrito: {}, timer: 0, aplicar: null };
+            estadosHora.set(form, estado);
+            // Silencioso: nada na tela; o atributo só serve para diagnóstico e para o replay.
+            function definirOrigem(origem) {
+                if (!estado.editado || origem === 'editado') campoHora.setAttribute('data-vac-hora', origem);
+            }
+            function aplicar() {
+                const p = partesBrasilia(agoraServidor());
+                estado.escrito = { data: p.dia + '/' + p.mes + '/' + p.ano, hora: p.hora + ':' + p.min };
+                estado.escrevendo = true;
+                try {
+                    if (campoData.value !== estado.escrito.data) {
+                        try { $(campoData).datepicker('setDate', estado.escrito.data); } catch (_) { /* Sem datepicker: valor direto. */ }
+                        if (campoData.value !== estado.escrito.data) campoData.value = estado.escrito.data;
+                        $(campoData).trigger('change');
+                    }
+                    if (campoHora.value !== estado.escrito.hora) $(campoHora).val(estado.escrito.hora).trigger('change');
+                } finally { estado.escrevendo = false; }
+            }
+            estado.aplicar = aplicar;
+            // Qualquer mudança que não seja nossa (digitação, calendário) encerra a atualização automática.
+            $([campoData, campoHora]).on('input.vac keydown.vac change.vac', function (e) {
+                if (estado.escrevendo || estado.editado) return;
+                const origem = e.originalEvent;
+                if (e.type === 'input' && !(origem && origem.isTrusted)) return;
+                if (e.type === 'keydown' && !(origem && origem.isTrusted && !e.ctrlKey && !e.metaKey && !e.altKey &&
+                    (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete'))) return;
+                if (e.type === 'change' && this.value === (this === campoData ? estado.escrito.data : estado.escrito.hora)) return;
+                estado.editado = true;
+                definirOrigem('editado');
+            });
+            async function sincronizar(primeira) {
+                if (!form.isConnected) { clearInterval(estado.timer); return; }
+                if (estado.editado) return;
+                if (!primeira && (document.activeElement === campoData || document.activeElement === campoHora)) return;
+                try {
+                    await horaServidor();
+                    if (!form.isConnected || estado.editado) return;
+                    aplicar();
+                    definirOrigem('servidor');
+                } catch (_) { definirOrigem('local'); }
+            }
+            // Depois do preenchimento do próprio site (script do HTML do modal, com new Date()).
+            setTimeout(() => sincronizar(true), 0);
+            estado.timer = setInterval(() => sincronizar(false), 20000);
+        }
+        // Fase de captura: roda antes do handler do site (rails-ujs) e usa só a diferença já medida.
+        document.addEventListener('submit', e => {
+            const estado = estadosHora.get(e.target);
+            if (!estado || estado.editado || relogio.offset === null) return;
+            try { estado.aplicar(); } catch (_) { /* Segue com o que está nos campos. */ }
+        }, true);
         function processarModal() {
+            if (HORA_BRASILIA) document.querySelectorAll('#esus_agendamento_form_hora').forEach(prepararHoraModal);
             if (!PROFISSIONAL_LOGADO) return;
             document.querySelectorAll('#esus_agendamento_form_profissional_id').forEach(el => {
                 if (!marcar(el, 'profissional') || el.value) return;
@@ -619,12 +757,73 @@
             const strong = Array.from(form.querySelectorAll('strong')).find(s => s.textContent.trim() === rotulo);
             return strong ? $(strong).closest('li').next('li').text().trim() : '';
         }
+        function celulaDe(form, rotulo) {
+            const strong = Array.from(form.querySelectorAll('strong')).find(s => s.textContent.trim() === rotulo);
+            return strong?.closest('li')?.parentElement || null;
+        }
+        // Nova célula no padrão do cabeçalho do site (div.grid_3 > li rótulo + li valor), logo depois da primeira âncora encontrada.
+        function inserirCelula(form, classe, rotulo, depoisDe) {
+            const existente = form.querySelector('.' + classe);
+            if (existente) return existente;
+            const ancora = depoisDe.map(r => celulaDe(form, r)).find(Boolean);
+            if (!ancora) return null;
+            const celula = $('<div>', { class: 'grid_3 ' + classe });
+            $('<li>').append($('<strong>', { text: rotulo })).appendTo(celula);
+            $('<li>', { class: 'vac-cel-valor' }).appendTo(celula);
+            celula.insertAfter(ancora);
+            return celula[0];
+        }
+        function mostrarCelulaCpf(form, situacao, cpf, id) {
+            if (!CPF_NO_CABECALHO) return;
+            try {
+                const celula = inserirCelula(form, 'vac-cel-cpf', 'CPF', ['Número de prontuário', 'Cartão Social', 'Cartão provisório', 'CNS do Cidadão']);
+                if (!celula) return;
+                celula.setAttribute('data-vac-estado', situacao);
+                const valor = $(celula).children('li.vac-cel-valor').empty().removeClass('vac-cpf-consultando vac-cpf-falta vac-cpf-erro');
+                const refazer = texto => $('<button>', { type: 'button', class: 'vac-link', text: texto }).appendTo(valor).on('click', function () {
+                    this.disabled = true;
+                    consultarCpf(form, true);
+                });
+                if (situacao === 'tem') {
+                    $('<span>', { class: 'vac-cpf-valor', text: cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') }).appendTo(valor);
+                } else if (situacao === 'falta') {
+                    valor.addClass('vac-cpf-falta');
+                    $('<span>', { text: 'Não cadastrado' }).appendTo(valor);
+                    if (id) $('<a>', { class: 'vac-link', text: 'Cadastrar', href: '/municipes/' + encodeURIComponent(id) + '/edit', target: '_blank', rel: 'noopener' }).appendTo(valor);
+                    refazer('Verificar de novo');
+                } else if (situacao === 'erro') {
+                    valor.addClass('vac-cpf-erro');
+                    $('<span>', { text: 'Não verificado' }).appendTo(valor);
+                    refazer('Tentar de novo');
+                } else {
+                    valor.addClass('vac-cpf-consultando').text('Consultando…');
+                }
+            } catch (_) { /* O cabeçalho segue sem a célula. */ }
+        }
+        function mostrarIdade(form) {
+            if (!IDADE_NO_CABECALHO) return;
+            try {
+                const nascimento = lerData(lerCabecalho(form, 'Data de nascimento'));
+                if (!nascimento) return;
+                const campo = form.querySelector('#esus_vacinacao_data');
+                let referencia = lerData(campo && campo.value);
+                if (!referencia) {
+                    const hoje = partesBrasilia(agoraServidor());
+                    referencia = { d: Number(hoje.dia), m: Number(hoje.mes), a: Number(hoje.ano) };
+                }
+                const idade = calcularIdade(nascimento, referencia);
+                if (!idade || idade.anos > 130) return;
+                const celula = inserirCelula(form, 'vac-cel-idade', 'Idade', ['Data de nascimento']);
+                if (celula) $(celula).children('li.vac-cel-valor').text(textoIdade(idade));
+            } catch (_) { /* O cabeçalho segue sem a célula. */ }
+        }
         async function consultarCpf(form, semCache = false) {
             const estado = estados.get(form);
             const rodada = ++estado.consulta;
             const id = $(form).find('#esus_vacinacao_municipe_id').val();
             const cns = lerCabecalho(form, 'CNS do Cidadão');
             const nomeData = [lerCabecalho(form, 'Nome'), lerCabecalho(form, 'Data de nascimento')].filter(Boolean).join(' ');
+            mostrarCelulaCpf(form, 'consultando');
             async function buscar(q) {
                 if (!q || !id) throw new Error('Munícipe não identificado');
                 const dados = await $.ajax({ url: '/municipes/search.json', data: { q }, dataType: 'json', cache: !semCache });
@@ -647,10 +846,8 @@
             if (rodada !== estado.consulta || !form.isConnected) return;
             estado.cpf = resultado;
             $(form).find('.vac-cpf').remove();
-            if (resultado === 'tem') {
-                const formatado = cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
-                $('<small>', { class: 'vac-cpf vac-cpf-ok', text: 'CPF: ' + formatado }).insertAfter($(form).find('h4').first());
-            } else {
+            mostrarCelulaCpf(form, resultado === 'tem' ? 'tem' : resultado === 'falta' ? 'falta' : 'erro', cpf, id);
+            if (CPF_OBRIGATORIO && resultado !== 'tem') {
                 const aviso = $('<div>', { class: 'vac-cpf vac-aviso ' + (resultado === 'falta' ? 'vac-erro' : 'vac-alerta'), role: 'status' }).prependTo(form);
                 $('<strong>', { text: resultado === 'falta' ? 'Munícipe sem CPF — cadastre o CPF antes de salvar' : 'Não consegui verificar o CPF' }).appendTo(aviso);
                 if (resultado === 'falta') {
@@ -683,7 +880,8 @@
                     $('<small>', { class: 'vac-nota vac-escolha-maternal', text: 'Escolha uma opção' }).appendTo(campo);
                 }
             }
-            if (CPF_OBRIGATORIO) consultarCpf(form);
+            mostrarIdade(form);
+            if (CPF_OBRIGATORIO || CPF_NO_CABECALHO) consultarCpf(form);
         }
         function normalizarDose(texto) {
             const ordinais = { primeira: '1', segunda: '2', terceira: '3', quarta: '4' };
@@ -1012,7 +1210,7 @@
                 lista.push({ texto: 'Maternal: escolha uma opção.', alvo: form.querySelector('.condicoes-agrupamento-maternal') });
             }
             if (CPF_OBRIGATORIO && estados.get(form).cpf === 'falta') {
-                lista.push({ texto: 'Munícipe sem CPF — cadastre o CPF antes de salvar.', alvo: form.querySelector('.vac-cpf') });
+                lista.push({ texto: 'Munícipe sem CPF — cadastre o CPF antes de salvar.', alvo: form.querySelector('.vac-aviso.vac-cpf') });
             }
             if (DOSE_DUPLICADA_NA_FICHA) {
                 const vistos = new Map();
