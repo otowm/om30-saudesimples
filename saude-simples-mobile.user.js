@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Saúde Simples — navegação mobile
 // @namespace    otowm.saudesimples
-// @version      0.4.0
+// @version      0.4.1
 // @description  Torna o Saúde Simples (layout legado) usável em celular e tablet: menu em gaveta, conteúdo fluido, tabelas com rolagem própria, formulários em coluna única.
 // @author       otowm
 // @match        *://*.saudesimples.net/*
@@ -34,7 +34,9 @@
  * 0.4.0 (revisão de UX): Cancelar/Desvincular numa faixa afastada do Chamar;
  * cartão compacto (espera e senha em destaque, status em ficha, medicação feita
  * esmaecida); topo do Controle de Salas compacto e busca + Limpar numa linha;
- * gaveta com itens de 48px, tela atual marcada e chat no fim; alvos de 40-44px. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
+ * gaveta com itens de 48px, tela atual marcada e chat no fim; alvos de 40-44px.
+ * 0.4.1: Fila Médica (cabeçalho de ações vazio) reconhecida pelos botões; Chamar,
+ * Atender e ⚙ numa linha só, com 44px de altura. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
  * (MOBILE=<este arquivo> SCRIPT=<script do Pedro embrulhado em DOMContentLoaded>).
  *
  * A barra lateral (.site-menubar) é fixa e sempre visível; aqui ela vira gaveta
@@ -475,6 +477,17 @@
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > :is(.botao-chamar, .botao-atender) { padding-left: 30px !important;',
     '  background-position: 8px center !important; }',
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > i { display: none !important; }',
+    /* ⚙ (Ausente / Visualizar ficha): quadrado de 44px no fim da linha do Chamar/Atender */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row { flex-wrap: nowrap !important;',
+    '  margin: 0 !important; padding: 0 !important; align-items: stretch !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > a { max-width: none !important;',
+    '  margin: 0 !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > .dropdown-opcoes-atendimento {',
+    '  flex: 0 0 44px !important; width: 44px !important; margin: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > .dropdown-opcoes-atendimento > .btn {',
+    '  width: 44px !important; height: 44px !important; min-height: 44px !important; padding: 0 !important;',
+    '  display: inline-flex !important; align-items: center !important; justify-content: center !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > .dropdown-opcoes-atendimento > .btn::after { display: none !important; }',
     /* ações destrutivas numa faixa própria, afastada do Chamar; o Cancelar vai
        para a direita (embaixo do Atender, que só fica ativo depois de chamar),
        longe de onde o polegar escorrega depois de tocar em Chamar */
@@ -738,10 +751,11 @@
       Array.prototype.forEach.call(linhas, function (tr) {
         Array.prototype.forEach.call(tr.children, function (td, i) {
           var r = rot[i] || '';
-          if (td.getAttribute('data-ssm-rot') !== r) {
-            td.setAttribute('data-ssm-rot', r);
-            td.setAttribute('data-ssm-col', colunaPorTexto(r));
-          }
+          // a Fila Médica deixa o cabeçalho das ações em branco: reconhece pelos botões
+          var col = td.querySelector('.botao-chamar, .botao-atender, .dropdown-opcoes-atendimento')
+            ? 'acao' : colunaPorTexto(r);
+          if (td.getAttribute('data-ssm-rot') !== r) td.setAttribute('data-ssm-rot', r);
+          if (td.getAttribute('data-ssm-col') !== col) td.setAttribute('data-ssm-col', col);
           var vazio = !td.textContent.trim() && !td.querySelector('img, svg, button, input, select, a');
           if (vazio) td.setAttribute('data-ssm-vazio', ''); else td.removeAttribute('data-ssm-vazio');
         });
