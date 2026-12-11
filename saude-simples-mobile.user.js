@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Saúde Simples — navegação mobile
 // @namespace    otowm.saudesimples
-// @version      0.2.0
+// @version      0.3.0
 // @description  Torna o Saúde Simples (layout legado) usável em celular e tablet: menu em gaveta, conteúdo fluido, tabelas com rolagem própria, formulários em coluna única.
 // @author       otowm
 // @match        *://*.saudesimples.net/*
@@ -22,6 +22,13 @@
  *   #selecionar-unidade-saude { width:480px }        -> fluido
  *   .token-input-list { width:400px }                -> fluido
  *   .modal { width:560px; margin-left:-280px }       -> colado nas margens da tela
+ *
+ * 0.3.0: barra do topo numa linha só em qualquer largura; Tawk escondido pela API
+ * (o CSS não vencia o inline !important dele) com "Chat de suporte" na gaveta;
+ * fila do Controle de Salas (script do Pedro) em cartões; tabelas do Vue não são
+ * mais embrulhadas; o ☰ da barra (que vinha com pointer-events:none inline) passa
+ * a abrir a gaveta e o botão flutuante só aparece onde não há esse ☰. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
+ * (MOBILE=<este arquivo> SCRIPT=<script do Pedro embrulhado em DOMContentLoaded>).
  *
  * A barra lateral (.site-menubar) é fixa e sempre visível; aqui ela vira gaveta
  * off-canvas com backdrop, acionada pelo botão flutuante e pelos ícones da navbar.
@@ -91,10 +98,15 @@
 
     /* --- moldura da página ------------------------------------------------ */
     'html.ssm, html.ssm body { max-width: 100% !important; }',
+    /* a barra do topo é sticky: rolagens por âncora/scrollIntoView (o script do
+       Pedro rola até o paciente chamado) param abaixo dela */
+    'html.ssm { scroll-padding-top: 60px !important; }',
     /* no breakpoint mobile o tema faz .navbar-fixed-top voltar a position:static
        com margin-left/right de -20px -> a barra ficava 40px mais larga que a tela
        e o padding-top de 66px do body virava um vão vazio */
-    'html.ssm body { padding-top: 0 !important; }',
+    /* abaixo de 768px o tema põe 20px de padding lateral no body: a barra do topo
+       ficava solta das bordas e a página perdia 40px de largura */
+    'html.ssm body { padding-top: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }',
     'html.ssm #header-bar, html.ssm .site-navbar {',
     '  position: sticky !important; top: 0 !important; left: 0 !important; right: 0 !important;',
     '  width: auto !important; max-width: 100% !important; margin-left: 0 !important;',
@@ -120,22 +132,46 @@
     /* o site mantém os dois ícones (recolher/expandir) e alterna por JS;
        na gaveta só o ☰ faz sentido */
     'html.ssm .navbar-header .fa-chevron-left { display: none !important; }',
-    'html.ssm .navbar-header .fa-bars { display: inline-block !important;',
-    '  font-size: 20px !important; padding: 6px 12px 6px 4px !important; }',
+    /* o ☰ da barra é o único jeito de abrir o menu: alvo de toque de 44px */
+    'html.ssm .navbar-header .fa-bars { display: inline-flex !important; align-items: center !important;',
+    '  justify-content: center !important; width: 44px !important; height: 44px !important;',
+    '  font-size: 22px !important; padding: 0 !important; margin-right: 2px !important;',
+    '  pointer-events: auto !important; cursor: pointer !important; }',
     /* a barra de ferramentas (notificações, unidade, usuário) estourava a largura:
        nome completo do usuário + nome da unidade passavam de 540px */
     'html.ssm .navbar-collapse, html.ssm #site-navbar-collapse {',
     '  padding-left: 0 !important; padding-right: 0 !important; margin-left: 0 !important;',
     '  margin-right: 0 !important; max-width: 100% !important; box-sizing: border-box !important;',
     '  border: 0 !important; box-shadow: none !important; }',
+    /* barra inteira numa linha só, em qualquer largura: o logo e os ícones têm
+       tamanho fixo e só o nome da unidade encolhe (até 2 linhas, depois "…").
+       Com flex-wrap o avatar caía para uma 2ª linha e ficava por cima da página. */
+    'html.ssm #header-bar { display: flex !important; flex-wrap: nowrap !important;',
+    '  align-items: center !important; height: auto !important; min-height: 52px !important;',
+    '  padding: 0 4px !important; box-sizing: border-box !important; }',
+    'html.ssm #header-bar > .navbar-header { flex: 0 0 auto !important; float: none !important;',
+    '  margin: 0 !important; padding: 0 !important; }',
+    'html.ssm #header-bar > .navbar-collapse { display: block !important; flex: 1 1 auto !important;',
+    '  min-width: 0 !important; height: auto !important; float: none !important;',
+    '  overflow: visible !important; background: transparent !important; }',
     'html.ssm .navbar-toolbar { float: none !important; display: flex !important;',
-    '  flex-wrap: wrap !important; justify-content: flex-end !important; align-items: center !important;',
-    '  margin: 0 !important; max-width: 100% !important; }',
-    'html.ssm .navbar-toolbar > li { float: none !important; }',
-    'html.ssm .navbar-toolbar > li > a { padding: 10px 8px !important; }',
-    'html.ssm .unidade-saude-atual > a { display: inline-block !important;',
-    '  max-width: 34vw !important; overflow: hidden !important; text-overflow: ellipsis !important;',
-    '  white-space: nowrap !important; font-size: 11px !important; }',
+    '  flex-wrap: nowrap !important; justify-content: flex-end !important; align-items: center !important;',
+    '  margin: 0 !important; max-width: 100% !important; min-width: 0 !important; }',
+    'html.ssm .navbar-toolbar > li { float: none !important; flex: 0 0 auto !important; }',
+    'html.ssm .navbar-toolbar > li > a { padding: 10px 7px !important; line-height: 1 !important; }',
+    'html.ssm .navbar-toolbar > li.unidade-saude-atual { flex: 1 1 auto !important; min-width: 0 !important; }',
+    'html.ssm .unidade-saude-atual > a { display: -webkit-box !important; -webkit-box-orient: vertical !important;',
+    '  -webkit-line-clamp: 2 !important; overflow: hidden !important; white-space: normal !important;',
+    '  word-break: break-word !important; max-width: none !important; text-align: right !important;',
+    '  font-size: 11px !important; line-height: 1.2 !important; padding: 4px 4px !important; }',
+    /* telas bem estreitas (≤ 360px): ícones mais juntos e sem o leitor de QR,
+       que continua no menu do site */
+    '@media (max-width: 360px) {',
+    '  html.ssm .navbar-toolbar > li > a { padding: 10px 5px !important; }',
+    '  html.ssm .navbar-toolbar .fa-qrcode { display: none !important; }',
+    '  html.ssm .navbar-toolbar > li:has(.fa-qrcode) { display: none !important; }',
+    '  html.ssm .header-main-logo-image { max-height: 28px !important; }',
+    '}',
     /* esconde o nome do usuário mantendo o avatar como alvo de toque */
     'html.ssm .navbar-avatar { font-size: 0 !important; }',
     'html.ssm .navbar-avatar .avatar img { width: 30px !important; height: 30px !important; }',
@@ -185,6 +221,10 @@
     '  box-shadow: 0 3px 10px rgba(0,0,0,.3); cursor: pointer; display: block !important; }',
     '.ssm-fab.ssm-fab-off { background: rgba(0,0,0,.45); font-size: 20px; }',
     'html.ssm.ssm-menu-aberto .ssm-fab { display: none !important; }',
+    /* a barra do topo é sticky e o ☰ dela já abre a gaveta: o botão flutuante
+       só cobria conteúdo (e disputava o canto com o Tawk). Ele fica só onde a
+       página não tem esse ☰, e no modo desligado (para religar). */
+    'html.ssm.ssm-tem-toggle .ssm-fab:not(.ssm-fab-off) { display: none !important; }',
     'html.ssm .ssm-desktop { display: block; padding: 12px 20px; font-size: 13px;',
     '  color: #757575; border-bottom: 1px solid #eee; background: #fafafa; }',
 
@@ -200,6 +240,135 @@
     'html.ssm .two-column .column-fixed { width: 100% !important; float: none !important; }',
     'html.ssm .content-box, html.ssm .ui-widget, html.ssm fieldset {',
     '  max-width: 100% !important; box-sizing: border-box !important; }',
+    /* fieldset tem min-width: min-content por padrão: o "Chamar próximo" do
+       Controle de Salas empurrava o quadro da fila para fora da tela */
+    'html.ssm fieldset { min-width: 0 !important; }',
+    /* botão "Chamar próximo" da fila de senhas: o site fixa min-width 345px e o
+       container em 300px */
+    'html.ssm .chamar-proximo-btn { width: 100% !important; max-width: 100% !important;',
+    '  min-width: 0 !important; padding: 10px 12px !important; white-space: normal !important;',
+    '  box-sizing: border-box !important; }',
+    'html.ssm .chamar-proximo-container .chamar-proximo,',
+    'html.ssm #proximo-atendimento-container .controles-atendimento { width: auto !important;',
+    '  max-width: 100% !important; }',
+
+    /* --- Controle de Salas: fila em cartões ------------------------------- */
+    /* A tabela da fila (b-table do Vue, colunas do script do Pedro) tem ~960px.
+       Cada linha vira um cartão; o rótulo de cada campo vem do cabeçalho
+       (data-ssm-rot, gravado por rotularFila()). Só CSS e atributos: o Vue
+       continua dono das linhas.
+       html:is(#ssm-alto, .ssm) casa igual a html.ssm, mas pesa como um #id: o
+       Bootstrap 4 do site usa "#bootstrap-4 .text-center { ... !important }". */
+    'html:is(#ssm-alto, .ssm) .listagem-fila .table-responsive { overflow: visible !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table, html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody {',
+    '  display: block !important; width: 100% !important; min-width: 0 !important; border: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > thead { display: none !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr {',
+    '  display: flex !important; flex-direction: column !important; width: auto !important;',
+    '  height: auto !important; margin: 0 0 12px 0 !important; padding: 6px 10px !important;',
+    '  border: 1px solid #dde3ea !important; border-radius: 10px !important;',
+    '  box-shadow: 0 1px 3px rgba(15,23,42,.08) !important; overflow: hidden !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-rot] {',
+    '  display: block !important; position: relative !important; width: auto !important;',
+    '  max-width: none !important; height: auto !important; min-height: 0 !important;',
+    '  padding: 7px 0 7px 98px !important; border: 0 !important; border-top: 1px solid #eef1f4 !important;',
+    '  box-shadow: none !important; text-align: left !important; white-space: normal !important;',
+    '  box-sizing: border-box !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-rot]::before {',
+    '  content: attr(data-ssm-rot); position: absolute; left: 0; top: 8px; width: 90px;',
+    '  font-size: 11px; font-weight: 600; color: #78838f; text-transform: uppercase;',
+    '  letter-spacing: .02em; line-height: 1.35; text-align: left; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td * { max-width: 100% !important;',
+    '  box-sizing: border-box !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-vazio] { display: none !important; }',
+    /* o site e o script do Pedro centralizam tudo (text-center, flex center);
+       no cartão o conteúdo encosta à esquerda, junto do rótulo */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td > div,',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td > span {',
+    '  text-align: left !important; justify-content: flex-start !important;',
+    '  align-items: flex-start !important; margin-left: 0 !important; margin-right: 0 !important; }',
+    /* faixa do risco: o script do Pedro a desenha na 1ª célula; no cartão ela vai
+       para a borda esquerda do cartão inteiro */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-risco-vermelho { border-left: 6px solid #d32f2f !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-risco-laranja { border-left: 6px solid #ef6c00 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-risco-amarelo { border-left: 6px solid #f9a825 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-risco-verde { border-left: 6px solid #2e7d32 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-risco-azul { border-left: 6px solid #1565c0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-risco-sem { border-left: 6px solid #b0b7bf !important; }',
+    /* ordem do cartão: quem é, prioridade, o que aplicar, e as ações no fim */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] { order: 1; border-top: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="risco"] { order: 2; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="senha"] { order: 3; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="chegada"] { order: 4; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"] { order: 5; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="medicacao"] { order: 6; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="nascimento"] { order: 7; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="medico"] { order: 8; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="outro"] { order: 8; }',
+    /* cartão compacto: risco, senha, espera e status numa faixa de "fichas" logo
+       abaixo do nome (é o que se lê de relance pra decidir quem chamar);
+       nascimento e médico viram uma linha secundária menor */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr { flex-direction: row !important; flex-wrap: wrap !important;',
+    '  align-items: flex-start !important; column-gap: 14px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-rot] { flex: 1 1 100% !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] { padding-bottom: 8px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td:is([data-ssm-col="risco"], [data-ssm-col="senha"], [data-ssm-col="chegada"], [data-ssm-col="status"]) {',
+    '  flex: 0 1 auto !important; padding: 6px 0 !important; border-top: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td:is([data-ssm-col="risco"], [data-ssm-col="senha"], [data-ssm-col="chegada"], [data-ssm-col="status"])::before,',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td:is([data-ssm-col="nascimento"], [data-ssm-col="medico"], [data-ssm-col="outro"])::before {',
+    '  position: static; display: block; width: auto; font-size: 10px; margin-bottom: 2px; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="chegada"] .cs-chegada-data { font-size: 12px !important; color: #78838f !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="medicacao"] { margin-top: 4px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td:is([data-ssm-col="nascimento"], [data-ssm-col="medico"], [data-ssm-col="outro"]) {',
+    '  flex: 1 1 40% !important; padding-left: 0 !important; font-size: 13px !important; color: #55606b !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="nascimento"] .cs-idade-box { display: inline !important; margin-left: 6px !important; }',
+    /* o fundo de destaque (em atendimento, vermelho, histórico) passa da célula
+       para o cartão: com as fichas lado a lado, os vãos ficavam brancos */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-rot] { background: transparent !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr { background: #fff !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.om30-em-atendimento { background: #eef5ff !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-risco-vermelho:not(.om30-em-atendimento) { background: #fdf3f3 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-hist-cancelado { background: #fff7f7 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-hist-finalizado { background: #f2fbf5 !important; }',
+    /* os botões já dizem o que fazem */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"]::before { display: none !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] { order: 9; }',
+    /* nome, medicação e ações ocupam a largura toda, com o rótulo em cima */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"],',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="medicacao"],',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] { padding-left: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="medicacao"]::before,',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"]::before { position: static; display: block;',
+    '  width: auto; margin-bottom: 4px; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"]::before { display: none; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] > span:first-child { display: block;',
+    '  font-size: 16px; font-weight: 700; color: #1f2933; margin-bottom: 4px; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] .cs-alerg-box,',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] .cs-doc-box { display: flex !important;',
+    '  justify-content: flex-start !important; margin: 3px 0 0 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="chegada"] .cs-chegada-bloco,',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="chegada"] .om30-tempo-espera { align-items: flex-start !important;',
+    '  text-align: left !important; margin: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"] > * { margin-left: 0 !important; }',
+    /* ações: Chamar/Atender lado a lado, Cancelar/Desvincular abaixo; alvos de 44px */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] { display: flex !important; flex-wrap: wrap !important;',
+    '  gap: 8px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"]::before { flex: 0 0 100%; margin-bottom: 0; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > * { flex: 1 1 40% !important; width: auto !important;',
+    '  margin: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row { flex: 1 1 100% !important;',
+    '  display: flex !important; flex-direction: row !important; gap: 8px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > a,',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > button { flex: 1 1 0 !important;',
+    '  width: auto !important; height: 44px !important; min-height: 44px !important;',
+    '  font-size: 14px !important; padding-left: 30px !important; background-position: 8px center !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > i { display: none !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > div:not(.row) {',
+    '  display: flex !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > div:not(.row) > button {',
+    '  width: 100% !important; min-height: 44px !important; margin: 0 !important; }',
+    /* o rodapé da página precisa de folga para o botão ☰ não cobrir o último item */
+    'html.ssm body { padding-bottom: 76px !important; }',
 
     /* --- campos e widgets ------------------------------------------------- */
     'html.ssm #layout_new input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),',
@@ -308,6 +477,18 @@
   function montarBotaoDesktop() {
     var barra = document.querySelector('.site-menubar');
     if (!barra || barra.querySelector('.ssm-desktop')) return;
+    if (ESCONDER_CHAT) {
+      var chat = document.createElement('a');
+      chat.className = 'ssm-desktop ssm-chat';
+      chat.href = '#';
+      chat.textContent = '\uD83D\uDCAC Chat de suporte';
+      chat.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        fecharGaveta();
+        abrirChat();
+      });
+      barra.insertBefore(chat, barra.firstChild);
+    }
     var a = document.createElement('a');
     a.className = 'ssm-desktop';
     a.href = '#';
@@ -330,13 +511,17 @@
     };
     // os ícones usam onclick inline: troca direta é mais confiável
     var icones = document.querySelectorAll('.navbar-header .fa-bars, .navbar-header .fa-chevron-left');
+    html.classList.toggle('ssm-tem-toggle', !!document.querySelector('.navbar-header .fa-bars'));
     Array.prototype.forEach.call(icones, function (el) {
       el.onclick = function (ev) { ev.preventDefault(); alternarGaveta(); };
     });
   }
 
   // --------------------------------------------------- tabelas e larguras fixas
-  var IGNORAR_TABELA = '.ui-datepicker, .chosen-container, .ssm-scroll, #modal-odontograma';
+  // Tabelas dentro do Vue (#app-vue: Controle de Salas) ficam como estão: enfiar
+  // uma div entre o componente e a <table> quebra o patch do Vue. Elas já vêm
+  // dentro de .table-responsive, que rola sozinha.
+  var IGNORAR_TABELA = '.ui-datepicker, .chosen-container, .ssm-scroll, #modal-odontograma, #app-vue, .table-responsive';
 
   function envolverTabelas(raiz) {
     var tabelas = (raiz || document).querySelectorAll('table');
@@ -372,6 +557,92 @@
     });
   }
 
+  // ------------------------------------------- Controle de Salas: rótulos
+  // Copia o texto do cabeçalho para cada célula (data-ssm-rot) e classifica a
+  // coluna (data-ssm-col) para o CSS montar o cartão. Casa pelo texto e não pela
+  // posição: o script do Pedro liga/desliga colunas (Medicação, Status...).
+  function colunaPorTexto(t) {
+    t = t.toLowerCase();
+    if (/chegada|espera/.test(t)) return 'chegada';
+    if (/nascimento/.test(t)) return 'nascimento';
+    if (/munic/.test(t)) return 'municipe';
+    if (/medica/.test(t)) return 'medicacao';
+    if (/m[eé]dico|respons/.test(t)) return 'medico';
+    if (/risco/.test(t)) return 'risco';
+    if (/senha/.test(t)) return 'senha';
+    if (/status|situa/.test(t)) return 'status';
+    if (/a[cç][aã]o|a[cç][oõ]es/.test(t)) return 'acao';
+    return 'outro';
+  }
+
+  function rotularFila(raiz) {
+    var tabelas = (raiz || document).querySelectorAll('.listagem-fila table.b-table');
+    Array.prototype.forEach.call(tabelas, function (t) {
+      var ths = t.querySelectorAll(':scope > thead > tr > th');
+      if (!ths.length) return;
+      var rot = Array.prototype.map.call(ths, function (th) {
+        return (th.textContent || '').replace(/\s+/g, ' ').trim();
+      });
+      var linhas = t.querySelectorAll(':scope > tbody > tr');
+      Array.prototype.forEach.call(linhas, function (tr) {
+        Array.prototype.forEach.call(tr.children, function (td, i) {
+          var r = rot[i] || '';
+          if (td.getAttribute('data-ssm-rot') !== r) {
+            td.setAttribute('data-ssm-rot', r);
+            td.setAttribute('data-ssm-col', colunaPorTexto(r));
+          }
+          var vazio = !td.textContent.trim() && !td.querySelector('img, svg, button, input, select, a');
+          if (vazio) td.setAttribute('data-ssm-vazio', ''); else td.removeAttribute('data-ssm-vazio');
+        });
+      });
+    });
+  }
+
+  // --------------------------------------------------------------- Tawk.to
+  // O widget grava position/display inline com !important, que vence qualquer
+  // CSS de fora; por isso o CSS sozinho não o escondia e o balão caía em cima
+  // do botão ☰. Aqui ele é escondido pela própria API do Tawk e reaparece só
+  // quando o usuário abre "Chat de suporte" na gaveta.
+  var chatAberto = false;
+  function tawkApi() { return window.Tawk_API && typeof window.Tawk_API.hideWidget === 'function' ? window.Tawk_API : null; }
+
+  function ajustarTawk() {
+    var api = tawkApi();
+    if (!api) return;
+    try {
+      if (ligado && ESCONDER_CHAT && !chatAberto) api.hideWidget();
+      else if (!ligado || !ESCONDER_CHAT) api.showWidget();
+    } catch (e) {}
+  }
+
+  function abrirChat() {
+    var api = tawkApi();
+    if (!api) { alert('O chat de suporte ainda não carregou. Tente de novo em alguns segundos.'); return; }
+    chatAberto = true;
+    try { api.showWidget(); api.maximize(); } catch (e) {}
+  }
+
+  // Tawk_API precisa existir antes do snippet do site (que faz
+  // "var Tawk_API = Tawk_API || {}"): os ganchos daqui sobrevivem a ele.
+  function prepararTawk() {
+    var api = window.Tawk_API = window.Tawk_API || {};
+    var antesLoad = api.onLoad, antesMin = api.onChatMinimized;
+    api.onLoad = function () {
+      ajustarTawk();
+      if (typeof antesLoad === 'function') try { antesLoad.apply(this, arguments); } catch (e) {}
+    };
+    api.onChatMinimized = function () {
+      chatAberto = false;
+      ajustarTawk();
+      if (typeof antesMin === 'function') try { antesMin.apply(this, arguments); } catch (e) {}
+    };
+    // se o site sobrescrever os ganchos, a conferência periódica cobre
+    var n = 0, t = setInterval(function () {
+      ajustarTawk();
+      if (++n > 30) clearInterval(t);
+    }, 1000);
+  }
+
   // A aplicação repinta listas e formulários por ajax; o observer cuida do que
   // chega depois do load.
   var pendente = null;
@@ -384,6 +655,7 @@
         if (!ligado) return;
         envolverTabelas(raiz);
         soltarLargurasInline(raiz);
+        rotularFila(raiz);
       }, 150);
     }).observe(raiz, { childList: true, subtree: true });
   }
@@ -396,13 +668,16 @@
     montarControles();
     envolverTabelas(document);
     soltarLargurasInline();
+    rotularFila(document);
     capturarToggleDoSite();
+    ajustarTawk();
   }
 
   function desativar() {
     ligado = false;
     html.classList.remove('ssm', 'ssm-menu-aberto');
     atualizarFab();
+    ajustarTawk();
   }
 
   function avaliar() {
@@ -418,6 +693,7 @@
 
   // ------------------------------------------------------------------ partida
   injetarCSS();
+  if (ESCONDER_CHAT) prepararTawk();
 
   // Aplica a classe já no document-start para a página não piscar no layout de
   // 960px antes do DOMContentLoaded; avaliar() confirma ou desfaz em seguida.
