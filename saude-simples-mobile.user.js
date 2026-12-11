@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Saúde Simples — navegação mobile
 // @namespace    otowm.saudesimples
-// @version      0.4.4
+// @version      0.4.5
 // @description  Torna o Saúde Simples (layout legado) usável em celular e tablet: menu em gaveta, conteúdo fluido, tabelas com rolagem própria, formulários em coluna única.
 // @author       otowm
 // @match        *://*.saudesimples.net/*
@@ -42,7 +42,9 @@
  * 0.4.3: não entra mais no v3 (v3guaruja: Nuxt com .site-menubar, cabeçalho sumia);
  * busca com ficha (Exame, Procedimento, Medicação) mostra o item escolhido.
  * 0.4.4: o site não abre mais o teclado sozinho (foco por código em campo de texto
- * só depois de tocar nele) — ex.: Procedimento a cada Aplicar medicação. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
+ * só depois de tocar nele) — ex.: Procedimento a cada Aplicar medicação.
+ * 0.4.5: v3 (v3guaruja) abaixo de 768px: botão do menu volta, brasão sem a campanha
+ * por cima do título, notificações/unidade/avatar na barra. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
  * (MOBILE=<este arquivo> SCRIPT=<script do Pedro embrulhado em DOMContentLoaded>).
  *
  * A barra lateral (.site-menubar) é fixa e sempre visível; aqui ela vira gaveta
@@ -920,6 +922,51 @@
       return;
     }
     ativar();
+  }
+
+  // --------------------------------------------------------------------- v3
+  // O v3 (Nuxt, mesmo tema Remark) já tem gaveta própria para tela pequena,
+  // mas abaixo de 768px o tema esconde o botão que a abre (.hidden-float) e
+  // centraliza o brasão + logo da campanha em position:absolute, que transborda
+  // por cima do título. Aqui só se arruma a barra; o resto do v3 fica nativo.
+  var CSS_V3 = [
+    '@media (max-width: 767.98px) {',
+    'html.ssm3 .site-navbar { display: flex !important; flex-wrap: nowrap !important; align-items: center !important; }',
+    'html.ssm3 .site-navbar .navbar-header { display: flex !important; align-items: center !important;',
+    '  flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }',
+    'html.ssm3 .site-navbar .navbar-header > .navbar-toolbar { display: flex !important; margin: 0 !important; }',
+    'html.ssm3 .site-navbar #toggleMenubar { display: block !important; }',
+    'html.ssm3 .site-navbar #toggleMenubar > .nav-link { min-width: 48px !important; }',
+    'html.ssm3 .site-navbar .navbar-brand-center { position: static !important; transform: none !important;',
+    '  display: flex !important; align-items: center !important; padding: 0 4px !important; height: auto !important; }',
+    'html.ssm3 .site-navbar .navbar-brand-center > :not(.navbar-brand-logo) { display: none !important; }',
+    'html.ssm3 .site-navbar .navbar-brand-logo { height: 40px !important; width: auto !important; }',
+    'html.ssm3 .site-navbar .navbar-container { flex: 1 1 auto !important; min-width: 0 !important; margin: 0 !important;',
+    '  padding: 0 !important; background: transparent !important; }',
+    /* notificações, unidade e avatar: o tema só mostra com um botão que o v3 não tem */
+    'html.ssm3 #site-navbar-collapse { display: flex !important; justify-content: flex-end !important; height: auto !important;',
+    '  padding: 0 !important; margin: 0 !important; border: 0 !important; overflow: visible !important;',
+    '  background: transparent !important; position: static !important; }',
+    'html.ssm3 #site-navbar-collapse > .navbar-toolbar { display: flex !important; flex-direction: row !important;',
+    '  flex-wrap: nowrap !important; align-items: center !important; margin: 0 !important; float: none !important; min-width: 0 !important; }',
+    'html.ssm3 #site-navbar-collapse .nav-item.padding { display: none !important; }',
+    'html.ssm3 #site-navbar-collapse .nav-item > .nav-link { padding-left: 6px !important; padding-right: 6px !important; }',
+    'html.ssm3 #site-navbar-collapse .unidade-saude-atual { flex: 0 1 auto !important; min-width: 0 !important; }',
+    'html.ssm3 #site-navbar-collapse .unidade-saude-atual > .nav-link { display: -webkit-box !important; -webkit-box-orient: vertical !important;',
+    '  -webkit-line-clamp: 2 !important; overflow: hidden !important; white-space: normal !important;',
+    '  font-size: 11px !important; line-height: 1.25 !important; padding-top: 0 !important; padding-bottom: 0 !important; }',
+    'html.ssm3 body.site-navbar-collapse-show { padding-top: 4.286rem !important; }',
+    '}',
+    '@media (max-width: 400px) {',
+    'html.ssm3 #site-navbar-collapse .unidade-saude-atual { display: none !important; }',
+    '}'
+  ].join('\n');
+  if (/^v3/i.test(location.hostname) && !desativadoPeloUsuario()) {
+    html.classList.add('ssm3');
+    var cssV3 = document.createElement('style');
+    cssV3.id = 'ssm-css-v3';
+    cssV3.textContent = CSS_V3;
+    (document.head || document.documentElement).appendChild(cssV3);
   }
 
   // ------------------------------------------------------------------ partida
