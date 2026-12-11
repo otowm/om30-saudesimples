@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Saúde Simples — navegação mobile
 // @namespace    otowm.saudesimples
-// @version      0.4.2
+// @version      0.4.3
 // @description  Torna o Saúde Simples (layout legado) usável em celular e tablet: menu em gaveta, conteúdo fluido, tabelas com rolagem própria, formulários em coluna única.
 // @author       otowm
 // @match        *://*.saudesimples.net/*
@@ -38,7 +38,9 @@
  * 0.4.1: Fila Médica (cabeçalho de ações vazio) reconhecida pelos botões; Chamar,
  * Atender e ⚙ numa linha só, com 44px de altura.
  * 0.4.2: gaveta rola sempre ao arrastar (o PerfectScrollbar do menu cancelava o
- * arrasto dependendo da direção e das categorias abertas). Teste: "Controle de Salas/testes" -> node replay.cjs mobile
+ * arrasto dependendo da direção e das categorias abertas).
+ * 0.4.3: não entra mais no v3 (v3guaruja: Nuxt com .site-menubar, cabeçalho sumia);
+ * busca com ficha (Exame, Procedimento, Medicação) mostra o item escolhido. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
  * (MOBILE=<este arquivo> SCRIPT=<script do Pedro embrulhado em DOMContentLoaded>).
  *
  * A barra lateral (.site-menubar) é fixa e sempre visível; aqui ela vira gaveta
@@ -97,6 +99,8 @@
   function layoutLegado() {
     var b = document.body;
     if (!b) return false;
+    // o v3 também usa .site-menubar (CSS do mesmo tema), mas tem cabeçalho próprio
+    if (/^v3/i.test(location.hostname) || document.getElementById('__nuxt')) return false;
     return /site-menubar-(un)?fold/.test(b.className) ||
            !!document.querySelector('#layout_new, .site-menubar');
   }
@@ -519,6 +523,31 @@
     'html.ssm .chosen-container, html.ssm .chosen-container-single, html.ssm .chosen-drop,',
     'html.ssm .token-input-list, html.ssm .ciap-cid-field .token-input-list {',
     '  width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; }',
+    /* busca com ficha (jQuery TokenInput: Exame, Procedimento, Medicação…): o
+       site fixa 23px de altura com overflow escondido e a ficha flutuando; no
+       celular a ficha selecionada sumia. Aqui a lista cresce e a ficha tem cor
+       própria, com um × de 32px para trocar o item */
+    'html.ssm ul.token-input-list { height: auto !important; min-height: 40px !important;',
+    '  display: flex !important; flex-wrap: wrap !important; align-items: center !important;',
+    '  gap: 4px !important; padding: 3px 30px 3px 4px !important; overflow: visible !important; }',
+    'html.ssm ul.token-input-list > li.token-input-token { display: flex !important; align-items: center !important;',
+    '  flex: 1 1 auto !important; min-width: 0 !important; max-width: 100% !important; height: auto !important;',
+    '  float: none !important; margin: 0 !important; padding: 4px 4px 4px 10px !important; line-height: 1.3 !important;',
+    '  background: #e8f0fe !important; border: 1px solid #bcd3f7 !important; border-radius: 6px !important;',
+    '  color: #1f2933 !important; }',
+    'html.ssm ul.token-input-list > li.token-input-token > p { float: none !important; width: auto !important;',
+    '  flex: 1 1 auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important;',
+    '  white-space: normal !important; overflow: hidden !important; display: -webkit-box !important;',
+    '  -webkit-box-orient: vertical !important; -webkit-line-clamp: 2 !important; overflow-wrap: anywhere !important;',
+    '  color: #1f2933 !important; font-size: 15px !important; }',
+    'html.ssm ul.token-input-list > li.token-input-token > span { float: none !important; flex: 0 0 32px !important;',
+    '  height: 32px !important; margin: 0 0 0 6px !important; display: inline-flex !important;',
+    '  align-items: center !important; justify-content: center !important; font-size: 20px !important;',
+    '  color: #55606b !important; }',
+    'html.ssm ul.token-input-list > li.token-input-input-token { flex: 1 1 120px !important; min-width: 0 !important;',
+    '  float: none !important; margin: 0 !important; }',
+    'html.ssm ul.token-input-list > li.token-input-input-token:has(> input[style*="display: none"]) { flex: 0 0 0 !important; }',
+    'html.ssm ul.token-input-list > li.token-input-input-token > input { min-height: 32px !important; margin: 0 !important; }',
     'html.ssm .chosen-container-single .chosen-single { height: auto !important;',
     '  min-height: 38px !important; line-height: 36px !important; }',
     'html.ssm #selecionar-unidade-saude { width: auto !important; max-width: 100% !important;',
