@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Saúde Simples — navegação mobile
 // @namespace    otowm.saudesimples
-// @version      0.3.1
+// @version      0.4.0
 // @description  Torna o Saúde Simples (layout legado) usável em celular e tablet: menu em gaveta, conteúdo fluido, tabelas com rolagem própria, formulários em coluna única.
 // @author       otowm
 // @match        *://*.saudesimples.net/*
@@ -30,7 +30,11 @@
  * a abrir a gaveta e o botão flutuante só aparece onde não há esse ☰.
  * 0.3.1: rótulo sempre acima do valor nos cartões (não invade a linha de baixo);
  * "Usar layout de desktop" no fim da gaveta e com confirmação; links da gaveta
- * somem com os ajustes desligados. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
+ * somem com os ajustes desligados.
+ * 0.4.0 (revisão de UX): Cancelar/Desvincular numa faixa afastada do Chamar;
+ * cartão compacto (espera e senha em destaque, status em ficha, medicação feita
+ * esmaecida); topo do Controle de Salas compacto e busca + Limpar numa linha;
+ * gaveta com itens de 48px, tela atual marcada e chat no fim; alvos de 40-44px. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
  * (MOBILE=<este arquivo> SCRIPT=<script do Pedro embrulhado em DOMContentLoaded>).
  *
  * A barra lateral (.site-menubar) é fixa e sempre visível; aqui ela vira gaveta
@@ -126,6 +130,43 @@
     '  margin-left: 0 !important; margin-right: 0 !important; padding-left: 0 !important; }',
     'html.ssm .page-header, html.ssm .page-content { padding: 10px !important; }',
     'html.ssm .page-header h2, html.ssm .page-title { font-size: 20px !important; line-height: 1.3 !important; }',
+    /* a descrição da página ocupa 3-4 linhas no celular e empurra a lista para
+       baixo; o título basta */
+    'html.ssm .page-header.content-header > span, html.ssm .page-header > .page-description { display: none !important; }',
+    'html.ssm .page-header { padding-bottom: 4px !important; }',
+    /* Controle de Salas: "Local de atendimento" numa faixa baixa */
+    'html.ssm .guiche-container { padding: 8px 10px !important; margin-bottom: 10px !important; }',
+    'html.ssm .guiche-row { display: flex !important; align-items: center !important; column-gap: 8px !important;',
+    '  row-gap: 2px !important; flex-wrap: wrap !important; }',
+    'html.ssm .guiche-row > * { float: none !important; width: auto !important; margin: 0 !important; padding: 0 !important; }',
+    /* rótulo em cima; nome da sala e "Sair do local" dividem a linha de baixo */
+    'html.ssm .guiche-label-container { flex: 1 1 100% !important; font-size: 12px !important; color: #78838f !important;',
+    '  text-align: left !important; }',
+    'html.ssm .guiche-label-container label { font-size: 12px !important; margin: 0 !important; }',
+    'html.ssm .guiche-nome-container { flex: 1 1 auto !important; min-width: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .guiche-row .guiche-nome-container :is(h1, h2, h3, h4, h5, .guiche-nome) { font-size: 17px !important; line-height: 1.2 !important;',
+    '  margin: 0 !important; overflow-wrap: break-word !important; hyphens: manual !important; }',
+    'html.ssm .guiche-btn { flex: 0 0 auto !important; min-height: 40px !important; padding: 6px 10px !important;',
+    '  font-size: 13px !important; white-space: nowrap !important; }',
+    'html.ssm fieldset.guiche-container legend { margin-bottom: 4px !important; }',
+    /* busca + Limpar na mesma linha; "Adicionar filtro" do tamanho do texto */
+    'html.ssm #layout_new .input-group { display: flex !important; flex-wrap: nowrap !important; }',
+    'html.ssm #layout_new .input-group > input.form-control:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]) {',
+    '  flex: 1 1 auto !important; width: 1% !important; min-width: 0 !important; }',
+    'html.ssm #layout_new .input-group-append { display: flex !important; flex: 0 0 auto !important; }',
+    'html.ssm #layout_new .input-group-append > .btn { margin: 0 !important; }',
+    'html.ssm #layout_new .panel.panel-body { padding: 10px !important; margin-bottom: 10px !important; }',
+    /* "Adicionar filtro" vira um botão-ícone na mesma linha da busca */
+    'html.ssm #layout_new .panel-body:has(#btn_filtro_modal) { display: flex !important; align-items: center !important;',
+    '  gap: 8px !important; }',
+    'html.ssm #layout_new .panel-body:has(#btn_filtro_modal) > .row { flex: 1 1 auto !important; margin: 0 !important; min-width: 0 !important; }',
+    'html.ssm #layout_new .panel-body:has(#btn_filtro_modal) > .row:has(#btn_filtro_modal) { flex: 0 0 auto !important; }',
+    'html.ssm #layout_new .panel-body:has(#btn_filtro_modal) > .row > [class*="col"] { padding: 0 !important;',
+    '  flex: 1 1 auto !important; max-width: none !important; width: auto !important; }',
+    'html.ssm #layout_new #btn_filtro_modal { width: 44px !important; height: 44px !important; min-height: 44px !important;',
+    '  display: inline-flex !important; align-items: center !important; justify-content: center !important;',
+    '  padding: 0 !important; font-size: 18px !important; }',
+    'html.ssm #layout_new #btn_filtro_modal > span { display: none !important; }',
 
     /* --- navbar ----------------------------------------------------------- */
     'html.ssm .site-navbar { min-height: 0 !important; }',
@@ -167,6 +208,10 @@
     '  margin: 0 !important; max-width: 100% !important; min-width: 0 !important; }',
     'html.ssm .navbar-toolbar > li { float: none !important; flex: 0 0 auto !important; }',
     'html.ssm .navbar-toolbar > li > a { padding: 10px 7px !important; line-height: 1 !important; }',
+    /* sino, globo e QR: alvo de toque de 40x44 */
+    'html.ssm .navbar-toolbar > li:not(.unidade-saude-atual) > a { display: flex !important; align-items: center !important;',
+    '  justify-content: center !important; min-width: 38px !important; min-height: 44px !important;',
+    '  padding: 0 4px !important; box-sizing: border-box !important; }',
     'html.ssm .navbar-toolbar > li.unidade-saude-atual { flex: 1 1 auto !important; min-width: 0 !important; }',
     'html.ssm .unidade-saude-atual > a { display: -webkit-box !important; -webkit-box-orient: vertical !important;',
     '  -webkit-line-clamp: 2 !important; overflow: hidden !important; white-space: normal !important;',
@@ -206,9 +251,17 @@
     /* o toggleSidebar() do site esconde os títulos; na gaveta eles voltam */
     'html.ssm .site-menu-title { display: inline-block !important; visibility: visible !important;',
     '  opacity: 1 !important; max-width: none !important; white-space: normal !important; }',
-    'html.ssm .site-menu-item > a { min-height: 44px !important; height: auto !important;',
-    '  line-height: 1.4 !important; padding-top: 11px !important; padding-bottom: 11px !important;',
+    /* 48px por item (eram 66px: 40 itens davam ~2.800px de gaveta) */
+    'html.ssm .site-menu-item { height: auto !important; min-height: 0 !important; padding: 0 !important;',
+    '  margin: 0 !important; line-height: 1.3 !important; }',
+    'html.ssm .site-menu-item > a { display: flex !important; align-items: center !important; gap: 10px !important;',
+    '  min-height: 48px !important; height: auto !important; box-sizing: border-box !important;',
+    '  line-height: 1.3 !important; padding-top: 8px !important; padding-bottom: 8px !important;',
     '  white-space: normal !important; }',
+    'html.ssm .site-menu-item > a > .site-menu-arrow { margin-left: auto !important; position: static !important; }',
+    /* tela atual marcada na gaveta (marcarTelaAtual) */
+    'html.ssm .site-menu-item.ssm-atual > a { color: #00838f !important; font-weight: 600 !important;',
+    '  background: rgba(0,188,212,.10) !important; box-shadow: inset 4px 0 0 #00bcd4 !important; }',
     'html.ssm .site-menu-item, html.ssm .site-menu-sub .site-menu-item { white-space: normal !important; }',
     'html.ssm .site-menu > .site-menu-item > .site-menu-sub { position: static !important;',
     '  width: auto !important; visibility: visible !important; opacity: 1 !important;',
@@ -233,8 +286,9 @@
        só cobria conteúdo (e disputava o canto com o Tawk). Ele fica só onde a
        página não tem esse ☰, e no modo desligado (para religar). */
     'html.ssm.ssm-tem-toggle .ssm-fab:not(.ssm-fab-off) { display: none !important; }',
-    'html.ssm .ssm-desktop { display: block !important; padding: 14px 20px; font-size: 14px;',
-    '  color: #455a64; border-bottom: 1px solid #eee; background: #fafafa; }',
+    'html.ssm .ssm-desktop { display: flex !important; align-items: center; min-height: 48px;',
+    '  box-sizing: border-box; padding: 10px 20px; font-size: 14px; color: #455a64;',
+    '  text-decoration: none !important; border-top: 1px solid #eee; background: #fafafa; }',
     /* desligar fica no fim da gaveta, discreto: no topo ele era tocado sem querer */
     'html.ssm .ssm-desktop.ssm-desligar { font-size: 12px; color: #9e9e9e; background: transparent;',
     '  border-bottom: 0; border-top: 1px solid #eee; margin-top: 8px; padding-bottom: 24px; }',
@@ -343,6 +397,49 @@
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-risco-vermelho:not(.om30-em-atendimento) { background: #fdf3f3 !important; }',
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-hist-cancelado { background: #fff7f7 !important; }',
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr.cs-hist-finalizado { background: #f2fbf5 !important; }',
+    /* espera é o que decide quem chamar: vira o número grande; a data some */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="chegada"] .cs-chegada-data { display: none !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="chegada"] .om30-tempo-espera strong { font-size: 16px !important;',
+    '  font-weight: 700 !important; color: #1f2933 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="chegada"] .om30-espera-topo { font-size: 11px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="senha"] { font-size: 16px !important; font-weight: 700 !important;',
+    '  color: #1f2933 !important; }',
+    /* status: ficha pequena em vez da pílula azul cheia, que parecia um botão */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"] { font-size: 13px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"]:has(.om30-ficha-aberta) { font-size: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"] .om30-ficha-aberta { display: inline-flex !important;',
+    '  align-items: center !important; gap: 5px !important; width: auto !important; min-height: 0 !important;',
+    '  padding: 3px 9px !important; border: 1px solid #bcd3f7 !important; border-radius: 12px !important;',
+    '  background: #e8f0fe !important; color: #1d4ed8 !important; box-shadow: none !important;',
+    '  font-size: 12px !important; line-height: 1.3 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"] .om30-ficha-aberta small { display: none !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"] .om30-ficha-aberta, html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"] .om30-ficha-aberta * {',
+    '  color: #1d4ed8 !important; text-shadow: none !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"] .om30-ficha-aberta strong { font-size: 12px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"] .om30-atendimento-ponto { position: static !important; transform: none !important;',
+    '  flex: 0 0 auto !important; width: 7px !important; height: 7px !important;',
+    '  min-width: 0 !important; border: 0 !important; background: #1d4ed8 !important; box-shadow: none !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="status"] .om30-atendimento-texto { display: inline !important; padding: 0 !important; }',
+    /* medicação já aplicada ou cancelada: uma linha menor e esmaecida; o que
+       falta aplicar continua em destaque */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="medicacao"] :is(.cs-med-feito, .cs-med-cancelado) {',
+    '  font-size: 12px !important; opacity: .6 !important; padding-top: 3px !important; padding-bottom: 3px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="medicacao"] :is(.cs-med-feito, .cs-med-cancelado) .cs-via {',
+    '  font-size: 10px !important; padding: 0 4px !important; }',
+    /* nascimento e médico: uma linha cada, cortada com "…" */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td:is([data-ssm-col="medico"], [data-ssm-col="nascimento"]) {',
+    '  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }',
+    /* "Dados do Munícipe" é o caminho para a ficha: alvo de toque de 40px */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] .cs-doc-ver { min-height: 40px !important;',
+    '  display: inline-flex !important; align-items: center !important; }',
+    /* alergia e "Dados do Munícipe" lado a lado, logo abaixo do nome */
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] { display: flex !important; flex-wrap: wrap !important;',
+    '  align-items: center !important; column-gap: 10px !important; row-gap: 2px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] > span:first-child { flex: 1 1 100% !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] > :is(.cs-alerg-box, .cs-doc-box) { flex: 0 1 auto !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] .cs-alerg-box > * { min-width: 0 !important; width: auto !important;',
+    '  padding: 4px 8px !important; font-size: 12px !important; margin: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="municipe"] .cs-hist-hora:empty { display: none !important; }',
     /* os botões já dizem o que fazem */
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"]::before { display: none !important; }',
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] { order: 9; }',
@@ -374,10 +471,19 @@
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > a,',
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > button { flex: 1 1 0 !important;',
     '  width: auto !important; height: 44px !important; min-height: 44px !important;',
-    '  font-size: 14px !important; padding-left: 30px !important; background-position: 8px center !important; }',
+    '  font-size: 14px !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > :is(.botao-chamar, .botao-atender) { padding-left: 30px !important;',
+    '  background-position: 8px center !important; }',
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row > i { display: none !important; }',
+    /* ações destrutivas numa faixa própria, afastada do Chamar; o Cancelar vai
+       para a direita (embaixo do Atender, que só fica ativo depois de chamar),
+       longe de onde o polegar escorrega depois de tocar em Chamar */
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > div:not(.row) {',
-    '  display: flex !important; }',
+    '  display: flex !important; border: 0 !important; margin-top: 10px !important; padding: 0 !important; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .row { order: 1; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .cs-desv-box { order: 2; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > .cs-acao-extra { order: 3; }',
+    'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > div:not(.row) > button { min-height: 40px !important; }',
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-col="acao"] > div:not(.row) > button {',
     '  width: 100% !important; min-height: 44px !important; margin: 0 !important; }',
     /* o rodapé da página precisa de folga para o botão ☰ não cobrir o último item */
@@ -447,7 +553,37 @@
   }
 
   // ------------------------------------------------------------------ gaveta
-  function abrirGaveta() { html.classList.add('ssm-menu-aberto'); }
+  function abrirGaveta() {
+    html.classList.add('ssm-menu-aberto');
+    marcarTelaAtual();
+  }
+
+  // Marca na gaveta o item da tela aberta e rola até ele: com ~40 módulos, quem
+  // abre o menu quase sempre quer ir para uma tela vizinha da atual.
+  function marcarTelaAtual() {
+    var barra = document.querySelector('.site-menubar');
+    if (!barra) return;
+    var params = new URLSearchParams(location.search);
+    var menuId = params.get('current_menu_id');
+    var melhor = null;
+    Array.prototype.forEach.call(barra.querySelectorAll('.site-menu a[href]'), function (a) {
+      var u;
+      try { u = new URL(a.href, location.href); } catch (e) { return; }
+      if (u.origin !== location.origin && !menuId) return;
+      var mesmoMenu = menuId && u.searchParams.get('current_menu_id') === menuId;
+      if (mesmoMenu || (u.pathname !== '/' && u.pathname === location.pathname)) melhor = melhor || a;
+    });
+    Array.prototype.forEach.call(barra.querySelectorAll('.ssm-atual'), function (li) { li.classList.remove('ssm-atual'); });
+    if (!melhor) return;
+    // se o item está dentro de uma categoria fechada, marca a categoria
+    var alvo = melhor.closest('.site-menu-item');
+    while (alvo && !alvo.offsetParent) alvo = alvo.parentElement && alvo.parentElement.closest('.site-menu-item');
+    if (!alvo) return;
+    alvo.classList.add('ssm-atual');
+    setTimeout(function () {
+      try { alvo.scrollIntoView({ block: 'center' }); } catch (e) {}
+    }, 30);
+  }
   function fecharGaveta() { html.classList.remove('ssm-menu-aberto'); }
   function alternarGaveta() {
     if (html.classList.contains('ssm-menu-aberto')) fecharGaveta(); else abrirGaveta();
@@ -500,7 +636,7 @@
         fecharGaveta();
         abrirChat();
       });
-      barra.insertBefore(chat, barra.firstChild);
+      barra.appendChild(chat);
     }
     var a = document.createElement('a');
     a.className = 'ssm-desktop ssm-desligar';
