@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Saúde Simples — navegação mobile
 // @namespace    otowm.saudesimples
-// @version      0.4.3
+// @version      0.4.4
 // @description  Torna o Saúde Simples (layout legado) usável em celular e tablet: menu em gaveta, conteúdo fluido, tabelas com rolagem própria, formulários em coluna única.
 // @author       otowm
 // @match        *://*.saudesimples.net/*
@@ -40,7 +40,9 @@
  * 0.4.2: gaveta rola sempre ao arrastar (o PerfectScrollbar do menu cancelava o
  * arrasto dependendo da direção e das categorias abertas).
  * 0.4.3: não entra mais no v3 (v3guaruja: Nuxt com .site-menubar, cabeçalho sumia);
- * busca com ficha (Exame, Procedimento, Medicação) mostra o item escolhido. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
+ * busca com ficha (Exame, Procedimento, Medicação) mostra o item escolhido.
+ * 0.4.4: o site não abre mais o teclado sozinho (foco por código em campo de texto
+ * só depois de tocar nele) — ex.: Procedimento a cada Aplicar medicação. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
  * (MOBILE=<este arquivo> SCRIPT=<script do Pedro embrulhado em DOMContentLoaded>).
  *
  * A barra lateral (.site-menubar) é fixa e sempre visível; aqui ela vira gaveta
@@ -855,6 +857,39 @@
       }, 150);
     }).observe(raiz, { childList: true, subtree: true });
   }
+
+  // ------------------------------------------------- foco sem teclado surpresa
+  // O site chama .focus() em campos de texto depois de várias ações (Aplicar,
+  // Incluir, apagar um item, onAdd do TokenInput…). No toque isso abre o teclado
+  // e cobre metade da tela. No mobile, o foco por código em campo de digitação
+  // só passa se o último toque (até 1,5s antes) foi no próprio campo ou no
+  // componente que o contém (lista do TokenInput, chosen, select2, rótulo).
+  var ultimoToque = { alvo: null, em: 0 };
+  document.addEventListener('pointerdown', function (ev) {
+    ultimoToque = { alvo: ev.target, em: Date.now() };
+  }, true);
+  var CAMPO_TEXTO = /^(text|search|email|number|tel|url|password|date|datetime-local|time)$/i;
+  function digitavel(el) {
+    if (!el || !el.tagName) return false;
+    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' && CAMPO_TEXTO.test(el.type || 'text');
+  }
+  function focoPedidoPeloToque(el) {
+    var t = ultimoToque.alvo;
+    if (!t || Date.now() - ultimoToque.em > 1500) return false;
+    if (t === el || (el.contains && el.contains(t)) || (t.contains && t.contains(el))) return true;
+    var comp = el.closest && el.closest('.token-input-list, .chosen-container, .select2-container, .input-group, label');
+    if (comp && comp.contains(t)) return true;
+    var lbl = t.closest && t.closest('label');
+    return !!(lbl && (lbl.control === el || lbl.contains(el)));
+  }
+  (function () {
+    var focoOriginal = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function () {
+      if (ligado && digitavel(this) && !focoPedidoPeloToque(this)) return;
+      return focoOriginal.apply(this, arguments);
+    };
+  })();
 
   // ------------------------------------------------------------ liga/desliga
   function ativar() {
