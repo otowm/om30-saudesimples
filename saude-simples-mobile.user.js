@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Saúde Simples — navegação mobile
 // @namespace    otowm.saudesimples
-// @version      0.3.0
+// @version      0.3.1
 // @description  Torna o Saúde Simples (layout legado) usável em celular e tablet: menu em gaveta, conteúdo fluido, tabelas com rolagem própria, formulários em coluna única.
 // @author       otowm
 // @match        *://*.saudesimples.net/*
@@ -27,7 +27,10 @@
  * (o CSS não vencia o inline !important dele) com "Chat de suporte" na gaveta;
  * fila do Controle de Salas (script do Pedro) em cartões; tabelas do Vue não são
  * mais embrulhadas; o ☰ da barra (que vinha com pointer-events:none inline) passa
- * a abrir a gaveta e o botão flutuante só aparece onde não há esse ☰. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
+ * a abrir a gaveta e o botão flutuante só aparece onde não há esse ☰.
+ * 0.3.1: rótulo sempre acima do valor nos cartões (não invade a linha de baixo);
+ * "Usar layout de desktop" no fim da gaveta e com confirmação; links da gaveta
+ * somem com os ajustes desligados. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
  * (MOBILE=<este arquivo> SCRIPT=<script do Pedro embrulhado em DOMContentLoaded>).
  *
  * A barra lateral (.site-menubar) é fixa e sempre visível; aqui ela vira gaveta
@@ -40,7 +43,10 @@
   // ------------------------------------------------------------------ ajustes
   var BREAKPOINT = 900;           // px: acima disso o site já cabe, não mexemos
   var ESCONDER_CHAT = true;       // widget do Tawk.to cobre o rodapé no celular
-  var CHAVE_DESLIGADO = 'ssm:desligado';
+  // v2: até a 0.3.0 o "desligar" era o 1º item da gaveta e era tocado sem
+  // querer; a escolha antiga é descartada uma vez (agora pede confirmação)
+  var CHAVE_DESLIGADO = 'ssm:desligado:v2';
+  try { localStorage.removeItem('ssm:desligado'); } catch (e) {}
 
   var html = document.documentElement;
   var ligado = false;             // gaveta/ajustes ativos nesta viewport
@@ -93,7 +99,9 @@
   var CSS = [
     /* fora do breakpoint (ou em página que não é o layout legado) os controles
        injetados não aparecem */
-    '.ssm-fab, .ssm-overlay { display: none !important; }',
+    /* os links que o script põe na gaveta também: com os ajustes desligados eles
+       apareciam soltos na barra lateral do desktop */
+    '.ssm-fab, .ssm-overlay, .ssm-desktop { display: none !important; }',
     '@media (max-width: ' + BREAKPOINT + 'px) {',
 
     /* --- moldura da página ------------------------------------------------ */
@@ -225,8 +233,11 @@
        só cobria conteúdo (e disputava o canto com o Tawk). Ele fica só onde a
        página não tem esse ☰, e no modo desligado (para religar). */
     'html.ssm.ssm-tem-toggle .ssm-fab:not(.ssm-fab-off) { display: none !important; }',
-    'html.ssm .ssm-desktop { display: block; padding: 12px 20px; font-size: 13px;',
-    '  color: #757575; border-bottom: 1px solid #eee; background: #fafafa; }',
+    'html.ssm .ssm-desktop { display: block !important; padding: 14px 20px; font-size: 14px;',
+    '  color: #455a64; border-bottom: 1px solid #eee; background: #fafafa; }',
+    /* desligar fica no fim da gaveta, discreto: no topo ele era tocado sem querer */
+    'html.ssm .ssm-desktop.ssm-desligar { font-size: 12px; color: #9e9e9e; background: transparent;',
+    '  border-bottom: 0; border-top: 1px solid #eee; margin-top: 8px; padding-bottom: 24px; }',
 
     /* --- grid fixo -> uma coluna ------------------------------------------ */
     'html.ssm [class*="container_12"], html.ssm [class*="container_16"] {',
@@ -271,13 +282,15 @@
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-rot] {',
     '  display: block !important; position: relative !important; width: auto !important;',
     '  max-width: none !important; height: auto !important; min-height: 0 !important;',
-    '  padding: 7px 0 7px 98px !important; border: 0 !important; border-top: 1px solid #eef1f4 !important;',
+    '  padding: 7px 0 !important; border: 0 !important; border-top: 1px solid #eef1f4 !important;',
     '  box-shadow: none !important; text-align: left !important; white-space: normal !important;',
     '  box-sizing: border-box !important; }',
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-rot]::before {',
-    '  content: attr(data-ssm-rot); position: absolute; left: 0; top: 8px; width: 90px;',
-    '  font-size: 11px; font-weight: 600; color: #78838f; text-transform: uppercase;',
-    '  letter-spacing: .02em; line-height: 1.35; text-align: left; }',
+    /* rótulo sempre em cima do valor: ao lado (absoluto) ele quebrava em 2-3
+       linhas e invadia a célula de baixo em telas com colunas de nome longo */
+    '  content: attr(data-ssm-rot); display: block; position: static; width: auto;',
+    '  margin-bottom: 2px; font-size: 10px; font-weight: 600; color: #78838f;',
+    '  text-transform: uppercase; letter-spacing: .02em; line-height: 1.35; text-align: left; }',
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td * { max-width: 100% !important;',
     '  box-sizing: border-box !important; }',
     'html:is(#ssm-alto, .ssm) .listagem-fila table.b-table > tbody > tr > td[data-ssm-vazio] { display: none !important; }',
@@ -490,15 +503,17 @@
       barra.insertBefore(chat, barra.firstChild);
     }
     var a = document.createElement('a');
-    a.className = 'ssm-desktop';
+    a.className = 'ssm-desktop ssm-desligar';
     a.href = '#';
-    a.textContent = 'Usar layout de desktop (desliga os ajustes)';
+    a.textContent = 'Usar layout de desktop neste aparelho';
     a.addEventListener('click', function (ev) {
       ev.preventDefault();
+      if (!confirm('Voltar ao layout de desktop neste aparelho?\n\n' +
+                   'Para religar depois, toque no botão \uD83D\uDCF1 no canto da tela.')) return;
       fecharGaveta();
       desligar();
     });
-    barra.insertBefore(a, barra.firstChild);
+    barra.appendChild(a);
   }
 
   // O site expõe toggleSidebar() nos ícones da navbar; no celular esses ícones
@@ -565,7 +580,7 @@
     t = t.toLowerCase();
     if (/chegada|espera/.test(t)) return 'chegada';
     if (/nascimento/.test(t)) return 'nascimento';
-    if (/munic/.test(t)) return 'municipe';
+    if (/munic|paciente|^nome( social)?$/.test(t)) return 'municipe';
     if (/medica/.test(t)) return 'medicacao';
     if (/m[eé]dico|respons/.test(t)) return 'medico';
     if (/risco/.test(t)) return 'risco';
