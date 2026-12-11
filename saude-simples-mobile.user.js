@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Saúde Simples — navegação mobile
 // @namespace    otowm.saudesimples
-// @version      0.4.1
+// @version      0.4.2
 // @description  Torna o Saúde Simples (layout legado) usável em celular e tablet: menu em gaveta, conteúdo fluido, tabelas com rolagem própria, formulários em coluna única.
 // @author       otowm
 // @match        *://*.saudesimples.net/*
@@ -36,7 +36,9 @@
  * esmaecida); topo do Controle de Salas compacto e busca + Limpar numa linha;
  * gaveta com itens de 48px, tela atual marcada e chat no fim; alvos de 40-44px.
  * 0.4.1: Fila Médica (cabeçalho de ações vazio) reconhecida pelos botões; Chamar,
- * Atender e ⚙ numa linha só, com 44px de altura. Teste: "Controle de Salas/testes" -> node replay.cjs mobile
+ * Atender e ⚙ numa linha só, com 44px de altura.
+ * 0.4.2: gaveta rola sempre ao arrastar (o PerfectScrollbar do menu cancelava o
+ * arrasto dependendo da direção e das categorias abertas). Teste: "Controle de Salas/testes" -> node replay.cjs mobile
  * (MOBILE=<este arquivo> SCRIPT=<script do Pedro embrulhado em DOMContentLoaded>).
  *
  * A barra lateral (.site-menubar) é fixa e sempre visível; aqui ela vira gaveta
@@ -873,6 +875,16 @@
     });
     window.addEventListener('load', function () {
       if (ligado) { capturarToggleDoSite(); envolverTabelas(document); soltarLargurasInline(); }
+    });
+    // O menu do site usa PerfectScrollbar, que escuta o arrasto e chama
+    // preventDefault conforme a direção e as medidas que guardou da última
+    // atualização (ficam velhas ao abrir/fechar categorias). Na gaveta quem rola
+    // é a própria .site-menubar: o arrasto e a roda não chegam até o plugin.
+    ['touchstart', 'touchmove', 'touchend', 'wheel'].forEach(function (tipo) {
+      document.addEventListener(tipo, function (ev) {
+        if (!ligado || !ev.target.closest || !ev.target.closest('.site-menubar')) return;
+        ev.stopPropagation();
+      }, { capture: true, passive: true });
     });
     // Fecha a gaveta ao navegar — mas não quando o toque só abre uma categoria.
     // Fase de bolha, depois do handler do tema: se ele chamou preventDefault
